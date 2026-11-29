@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+import math
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from video_engine.plan import plan_scenes, zoom_expression, zoom_filter, lower_third_filter  # noqa: E402
@@ -24,6 +25,11 @@ class TestFmtSrt(unittest.TestCase):
         with self.assertRaises(ValueError):
             fmt_srt(-1)
 
+    def test_invalid_types_and_nonfinite_rejected(self):
+        for value in (True, "1", float("inf"), float("nan")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                fmt_srt(value)
+
 
 class TestRenderSrt(unittest.TestCase):
     def test_two_segments(self):
@@ -39,6 +45,13 @@ class TestRenderSrt(unittest.TestCase):
         with self.assertRaises(ValueError):
             render_srt([{"start": 5, "end": 4, "text": "x"}])
 
+    def test_malformed_segments_rejected(self):
+        for seg in ({"start": 1, "end": 2}, {"start": 1, "end": 2, "text": 4},
+                    {"start": float("nan"), "end": 2, "text": "x"},
+                    {"start": 1, "end": float("inf"), "text": "x"}):
+            with self.subTest(seg=seg), self.assertRaisesRegex(ValueError, "segment 1"):
+                render_srt([seg])
+
 
 class TestFilterWindow(unittest.TestCase):
     def test_keeps_overlapping_only(self):
@@ -49,6 +62,11 @@ class TestFilterWindow(unittest.TestCase):
         ]
         kept = filter_window(segs, 10.2, 54.8)
         self.assertEqual([s["text"] for s in kept], ["b"])
+
+    def test_malformed_segments_skipped(self):
+        kept = filter_window([None, {}, {"start": "1", "end": 2},
+                              {"start": 1, "end": 2, "text": "ok"}], 0, 3)
+        self.assertEqual(len(kept), 1)
 
 
 class TestPlan(unittest.TestCase):
@@ -70,6 +88,14 @@ class TestPlan(unittest.TestCase):
     def test_nonpositive_rejected(self):
         with self.assertRaises(ValueError):
             plan_scenes([0.0])
+
+    def test_invalid_durations_and_negative_layout_values_rejected(self):
+        for value in ("9.5", True, float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                plan_scenes([value])
+        for kwargs in ({"title": -1}, {"head": -1}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                plan_scenes([9], **kwargs)
 
 
 class TestFilters(unittest.TestCase):
@@ -93,6 +119,15 @@ class TestFilters(unittest.TestCase):
         self.assertIn("shortest=1", f)
         with self.assertRaises(ValueError):
             lower_third_filter(0)
+
+    def test_filter_dimensions_and_fps_validation(self):
+        for kwargs in ({"width": -5}, {"fps": 0}, {"fps": True}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                zoom_filter(10, **kwargs)
+
+    def test_lower_third_rejects_nan(self):
+        with self.assertRaises(ValueError):
+            lower_third_filter(float("nan"))
 
 
 if __name__ == "__main__":

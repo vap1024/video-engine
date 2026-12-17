@@ -120,6 +120,14 @@ class TestFilters(unittest.TestCase):
         with self.assertRaises(ValueError):
             lower_third_filter(0)
 
+    def test_lower_third_rejects_scenes_shorter_than_fade_timeline(self):
+        for seconds in (0.5, 2.0, 4.04):
+            with self.subTest(seconds=seconds), self.assertRaisesRegex(ValueError, "too short.*4.05"):
+                lower_third_filter(seconds)
+
+    def test_lower_third_accepts_minimum_fade_timeline(self):
+        self.assertIn("fade=t=out:st=3.65", lower_third_filter(4.05))
+
     def test_filter_dimensions_and_fps_validation(self):
         for kwargs in ({"width": -5}, {"fps": 0}, {"fps": True}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):

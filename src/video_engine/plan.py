@@ -92,10 +92,13 @@ def lower_third_filter(scene_seconds: float) -> str:
     infinite-loop PNGs onto the whole timeline in a single graph
     nearly deadlocks ffmpeg. Badges are burned per scene instead,
     each with an explicit -loop 1 -t <scene duration> input.
+    The scene must be at least 4.05 seconds long for the badge fade timeline.
     """
     scene_seconds = _validate_duration(scene_seconds, "scene_seconds")
     if scene_seconds <= 0:
         raise ValueError("scene duration must be positive")
+    if scene_seconds < 4.05:
+        raise ValueError("scene is too short for the badge fade timeline (minimum 4.05 seconds)")
     return (
         "[1:v]format=rgba,fade=t=in:st=0.25:d=0.4:alpha=1,"
         "fade=t=out:st=3.65:d=0.4:alpha=1[lt];"
